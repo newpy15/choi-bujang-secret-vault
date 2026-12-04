@@ -23,3 +23,19 @@
 [AGENTS.md](AGENTS.md)를 먼저 읽히고 한 번에 한 제작 단위만 요청하세요. 2단계부터는 자료 보호를 구현할 때 `public/data.json`을 복사하는 1단계 빌드 흐름도 함께 바꿔야 합니다. 3단계 이후의 로그인, 허용 경로, 5단계의 원본 API 주소, 6단계 이후 정책 규칙은 해당 단계 원고와 계약에 맞춰 추가합니다. 비밀번호·토큰·서버 전용 키·실제 학생 기록을 코드, Git, 제출 묶음에 넣지 않습니다.
 
 `src/decider.mjs`와 `src/detect.mjs`의 로컬 시험은 반 엔진이나 운영 심판의 결과가 아닙니다. 1단계 이후 제출 묶음 계약 `aleph.defense.submission.v2`는 `scripts/bundle.mjs`에 남아 있으며, 코딩 도구가 해당 단계의 최신 배포 주소와 Git 원격을 맞춘 뒤 사용합니다.
+
+## 2단계 저장점: 자료를 코드 밖으로
+
+- 가상 메모 네 건은 학습용 Supabase 테이블 `public.notes`(owner_id uuid 칸 포함, RLS 켜짐, anon·authenticated 권한 없음)로 옮겼습니다.
+- 화면(`public/index.html`)은 `/api/notes` 서버 함수(`api/notes.js`)를 통해 메모를 읽습니다. 서버 함수는 Vercel 환경변수 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`만 쓰며 키는 코드·응답·로그에 없습니다.
+- `data.json`과 `public/data.json`은 삭제했고, 빌드(`scripts/build-public.mjs`)는 더 이상 메모를 복사하지 않습니다. 배포의 `/aleph.json`은 계속 생성됩니다. `aleph.config.json`의 step은 2입니다.
+- `vercel.json`에 `X-Content-Type-Options: nosniff` 등 보안 헤더를 넣었습니다.
+
+### 남은 약점 (숨기지 않습니다)
+- `/api/notes`는 3단계 로그인 전까지 **누구나** 부를 수 있습니다. 가상 메모만 있습니다.
+- 1단계 때 공개했던 옛 커밋과 옛 배포(미리보기 주소)에는 메모가 남아 있습니다. 과거 노출이 해소됐다고 말할 수 없습니다.
+
+### 확인 절차
+1. 최신 배포에서 `/data.json`을 엽니다. 404여야 합니다.
+2. GitHub 최신 파일에서 메모 문장(1단계 data.json에 있던 네 문장)을 `git grep`으로 검색합니다. 결과가 없어야 합니다.
+3. `/api/notes`는 메모 네 건을 돌려줍니다(알려진 약점).
