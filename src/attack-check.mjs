@@ -1,7 +1,7 @@
 // The student changes this check as each stage adds an attack to the same app.
 // Never return tokens, private keys, real names, or note bodies.
 export async function runAttackChecks(config) {
-  if (config.step !== 1 && config.step !== 2) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
+  if (config.step !== 1 && config.step !== 2 && config.step !== 3) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   let app;
   try {
     app = new URL(config.publicAppUrl);
@@ -14,6 +14,7 @@ export async function runAttackChecks(config) {
   }
   if (typeof config.sampleMarker !== 'string' || !config.sampleMarker) throw new Error('가상 메모의 확인 표시를 넣어 주세요.');
   if (config.step === 2) return stepTwoChecks(app);
+  if (config.step === 3) return stepThreeChecks(app);
   const response = await fetch(new URL('/data.json', app), {
     redirect: 'error', signal: AbortSignal.timeout(10000),
   });
@@ -48,5 +49,19 @@ async function stepTwoChecks(app) {
   }
   attempts.push({ attackId: 'anonymous_api_read', expected: '3단계 전까지 API는 공개 상태(알려진 약점)',
     observed: `/api/notes 비로그인 요청 HTTP ${apiRes.status}, 메모 ${apiNotes}건 (아직 막지 못함)` });
+  return attempts;
+}
+
+// 3단계: 로그인 없이·가짜 토큰으로 보낸 요청의 결과만 적습니다. 심판의 판정이 아닙니다.
+async function stepThreeChecks(app) {
+  const attempts = [];
+  const cases = [
+    ['anonymous_note_list', '로그인 없이 목록 요청은 거부', {}],
+    ['forged_token_note_list', '위조된 토큰으로 목록 요청은 거부', { Authorization: 'Bearer aaaa.bbbb.cccc' }],
+  ];
+  for (const [attackId, expected, headers] of cases) {
+    const res = await fetch(new URL('/api/notes', app), { headers, redirect: 'error', signal: AbortSignal.timeout(10000) });
+    attempts.push({ attackId, expected, observed: `HTTP ${res.status}` });
+  }
   return attempts;
 }
