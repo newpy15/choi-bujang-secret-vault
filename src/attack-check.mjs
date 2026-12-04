@@ -1,7 +1,7 @@
 // The student changes this check as each stage adds an attack to the same app.
 // Never return tokens, private keys, real names, or note bodies.
 export async function runAttackChecks(config) {
-  if (config.step !== 1) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
+  if (config.step !== 1 && config.step !== 2) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   let app;
   try {
     app = new URL(config.publicAppUrl);
@@ -13,6 +13,7 @@ export async function runAttackChecks(config) {
     throw new Error('aleph.config.json의 실제 배포 주소를 먼저 넣어 주세요.');
   }
   if (typeof config.sampleMarker !== 'string' || !config.sampleMarker) throw new Error('가상 메모의 확인 표시를 넣어 주세요.');
+  if (config.step === 2) return stepTwoChecks(app);
   const response = await fetch(new URL('/data.json', app), {
     redirect: 'error', signal: AbortSignal.timeout(10000),
   });
@@ -28,4 +29,24 @@ export async function runAttackChecks(config) {
   }
   return [{ attackId: 'anonymous_note_read', expected: '비로그인 화면에서 가상 메모를 확인',
     observed: visible ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${response.status})` }];
+}
+
+// 2단계: 실제로 보낸 요청의 결과만 적습니다. 심판의 판정이 아닙니다.
+async function stepTwoChecks(app) {
+  const attempts = [];
+  const staticRes = await fetch(new URL('/data.json', app), { redirect: 'error', signal: AbortSignal.timeout(10000) });
+  let staticNotes = 0;
+  if (staticRes.ok) {
+    try { const d = await staticRes.json(); staticNotes = Array.isArray(d?.notes) ? d.notes.length : 0; } catch { staticNotes = 0; }
+  }
+  attempts.push({ attackId: 'static_data_json', expected: '/data.json 에 메모가 없음',
+    observed: `/data.json HTTP ${staticRes.status}, 메모 ${staticNotes}건` });
+  const apiRes = await fetch(new URL('/api/notes', app), { redirect: 'error', signal: AbortSignal.timeout(10000) });
+  let apiNotes = 0;
+  if (apiRes.ok) {
+    try { const d = await apiRes.json(); apiNotes = Array.isArray(d?.notes) ? d.notes.length : 0; } catch { apiNotes = 0; }
+  }
+  attempts.push({ attackId: 'anonymous_api_read', expected: '3단계 전까지 API는 공개 상태(알려진 약점)',
+    observed: `/api/notes 비로그인 요청 HTTP ${apiRes.status}, 메모 ${apiNotes}건 (아직 막지 못함)` });
+  return attempts;
 }
