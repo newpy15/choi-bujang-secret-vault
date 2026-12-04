@@ -59,4 +59,16 @@
 
 ### 남은 약점
 - 서버 API가 service_role 키를 쓰므로 RLS 는 서버 코드 실수를 막는 2차 방어이며, 1차 방어는 코드의 소유자 비교입니다.
-- 모든 요청이 서버 한곳을 거치게 만드는 일은 5단계 몫입니다. 옛 공개 이력의 가상 메모는 그대로 남아 있습니다.
+- (4단계 기록) 모든 요청을 서버 한곳으로 모으는 일은 5단계에서 했습니다. 옛 공개 이력의 가상 메모는 그대로 남아 있습니다.
+
+## 5단계 저장점: 자료 요청을 서버 한곳으로
+
+- 브라우저 코드(`public/index.html`)에서 Supabase를 직접 부르는 곳을 찾았고, Auth 호출 외에 메모 자료 호출은 없었습니다. 이번에는 Auth 호출까지 서버 함수(`/api/auth/login`, `/api/auth/signup`)로 옮겨 화면 코드에 Supabase 키가 하나도 없게 했습니다. 로그인 토큰은 탭의 sessionStorage에만 둡니다(탭을 닫으면 사라짐).
+- 메모 읽기·추가·수정·삭제는 `/api/notes`, `/api/notes/:id` 서버 함수만 거칩니다. 서버 함수의 로그인 검증과 소유자 검사는 그대로입니다.
+- DB 권한: `public.notes`에서 PUBLIC·anon·authenticated의 직접 권한을 모두 회수했습니다(service_role만 남음). 원본 자료 경로는 `aleph.config.json`의 `originalApiUrl`에 적었습니다(쿼리 없는 HTTPS 경로). 공개 키로 직접 불러도 권한 오류가 나야 합니다.
+- Vercel 서버 환경변수: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`(로그인 전달용, 서버에서만 읽음).
+
+### 남은 약점
+- 로그인 토큰을 sessionStorage에 두므로 화면에 스크립트가 삽입되면(XSS) 탈취될 수 있습니다. 화면은 textContent만 쓰지만 CSP는 아직 없습니다. 토큰 갱신(refresh)은 구현하지 않아 약 1시간 뒤 다시 로그인해야 합니다.
+- 로그인·가입 함수에는 자체 횟수 제한이 없습니다(Supabase Auth의 기본 제한에 의존).
+- 서버 함수는 service_role 키로 DB에 접속하므로 소유자 비교 코드가 핵심 방어선입니다. 옛 공개 이력의 가상 메모는 남아 있습니다.
