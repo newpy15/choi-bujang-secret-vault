@@ -39,3 +39,14 @@
 1. 최신 배포에서 `/data.json`을 엽니다. 404여야 합니다.
 2. GitHub 최신 파일에서 메모 문장(1단계 data.json에 있던 네 문장)을 `git grep`으로 검색합니다. 결과가 없어야 합니다.
 3. `/api/notes`는 메모 네 건을 돌려줍니다(알려진 약점).
+
+## 3단계 저장점: 진짜 로그인
+
+- 화면(`public/index.html`)에 Supabase Auth 이메일·비밀번호 로그인·회원가입·로그아웃을 붙였습니다(공식 SDK). 화면에는 공개용 Project URL과 publishable key만 있습니다.
+- 서버 함수(`api/notes.js`, `api/notes/[id].js`)는 `src/auth-guard.mjs`를 거쳐 틀의 `src/verify-login.mjs`로 요청 토큰을 검증합니다(도우미는 고치지 않았습니다). 브라우저가 보낸 userId·role은 쓰지 않습니다. 토큰이 없거나 검증에 실패하면 401과 JSON 오류(`{"error":"LOGIN_REQUIRED"}`)를 돌려주고 자료는 보내지 않습니다.
+- 로그인한 사용자는 메모를 추가(POST, 서버가 확인한 사용자 ID를 owner_id로 저장)·조회(GET)·수정(PUT)·삭제(DELETE)할 수 있습니다. 허용 경로는 `aleph.config.json`의 `allowedRoutes`와 `identityProvider`에 적었습니다.
+- `SUPABASE_SECRET_KEY`는 Vercel 서버 환경변수에만 있습니다.
+
+### 남은 약점 (숨기지 않습니다)
+- `/api/notes/:id`는 로그인만 확인하고 **소유자는 확인하지 않습니다.** 로그인한 B가 A의 메모 id를 알면 읽고 고치고 지울 수 있습니다. 4단계에서 고칩니다.
+- 옛 공개 커밋·배포 이력에는 1단계 메모가 남아 있습니다.
