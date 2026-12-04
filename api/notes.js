@@ -1,29 +1,38 @@
-import { createClient } from '@supabase/supabase-js';
+import { randomUUID } from 'node:crypto';
+import { cleanNote, isUuid, readJson, requireLogin, sendError } from '../src/auth-guard.mjs';
 
-// 2단계: 메모는 코드·정적 파일이 아니라 학습용 Supabase 테이블에 있습니다.
-// 이 함수는 서버 환경변수(SUPABASE_URL, SUPABASE_SECRET_KEY)만 사용하고 키를 응답·로그에 내보내지 않습니다.
-// 알려진 약점: 3단계 로그인 전까지 이 주소는 누구나 부를 수 있습니다. 가상 메모만 둡니다.
+// 3단계: 목록 GET · 추가 POST. 로그인(서버가 토큰 검증)이 필요합니다.
+// 알려진 약점(4단계에서 고침): /api/notes/:id 는 아직 소유자 검사를 하지 않습니다.
 export default async function handler(request, response) {
-  response.setHeader('Cache-Control', 'no-store');
-  response.setHeader('X-Content-Type-Options', 'nosniff');
-  if (request.method !== 'GET') {
-    response.setHeader('Allow', 'GET');
-    return response.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
+  if (!['GET', 'POST'].includes(request.method)) {
+    response.setHeader('Allow', 'GET, POST');
+    return sendError(response, 405, 'METHOD_NOT_ALLOWED');
   }
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !key) {
-    return response.status(500).json({ error: 'SERVER_NOT_CONFIGURED' });
-  }
+  const session = await requireLogin(request, response);
+  if (!session) return undefined;
+  const { identity, db } = session;
   try {
-    const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data, error } = await supabase
-      .from('notes')
-      .select('title, content')
-      .order('id', { ascending: true });
-    if (error) throw new Error('DB_READ_FAILED');
-    return response.status(200).json({ notes: data ?? [] });
+    if (request.method === 'GET') {
+      const { data, error } = await db.from('notes').select('id, title, body')
+        .eq('owner_id', identity.userId).order('created_at', { ascending: true });
+      if (error) throw new Error('DB_READ_FAILED');
+      return response.status(200).json(data ?? []);
+    }
+    const input = readJson(request);
+    const note = cleanNote(input);
+    if (!note) return sendError(response, 400, 'INVALID_NOTE');
+    let id = randomUUID();
+    if (input.id !== undefined) {
+      if (!isUuid(input.id)) return sendError(response, 400, 'INVALID_ID');
+      id = input.id.toLowerCase();
+    }
+    const { error } = await db.from('notes').insert({ id, owner_id: identity.userId, ...note });
+    if (error) {
+      if (error.code === '23505') return sendError(response, 409, 'ID_EXISTS');
+      throw new Error('DB_WRITE_FAILED');
+    }
+    return response.status(201).json({ id });
   } catch {
-    return response.status(502).json({ error: 'NOTES_UNAVAILABLE' });
+    return sendError(response, 502, 'NOTES_UNAVAILABLE');
   }
 }
