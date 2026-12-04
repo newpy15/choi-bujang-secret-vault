@@ -48,5 +48,15 @@
 - `SUPABASE_SECRET_KEY`는 Vercel 서버 환경변수에만 있습니다.
 
 ### 남은 약점 (숨기지 않습니다)
-- `/api/notes/:id`는 로그인만 확인하고 **소유자는 확인하지 않습니다.** 로그인한 B가 A의 메모 id를 알면 읽고 고치고 지울 수 있습니다. 4단계에서 고칩니다.
+- (3단계 기록) `/api/notes/:id`는 로그인만 확인하고 소유자는 확인하지 않았습니다. 4단계에서 고쳤습니다.
 - 옛 공개 커밋·배포 이력에는 1단계 메모가 남아 있습니다.
+
+## 4단계 저장점: 로그인해도 내 자료만 보이게
+
+- `api/notes/[id].js`의 조회·수정·삭제는 서버가 검증한 사용자 ID(`identity.userId`)와 DB의 `owner_id`가 같은 행에만 적용합니다(`.eq('owner_id', 사용자ID)`). 남의 메모는 존재 여부도 알리지 않고 404로 거부합니다.
+- 추가(POST)는 URL·본문의 owner_id를 무시하고 서버가 확인한 ID를 저장합니다. 수정 본문은 `{title, body}`만 받으므로 소유자를 바꿀 수 없습니다. 목록(GET)은 본인 메모만 돌려줍니다.
+- DB: `public.notes`에 RLS를 켜고, PUBLIC·anon·authenticated 권한을 모두 회수한 뒤 authenticated에만 SELECT·INSERT·UPDATE·DELETE를 주고 `auth.uid() = owner_id` 정책을 걸었습니다(anon은 권한 없음). 서버 API는 service_role 키로 접속하므로 위 소유자 비교를 코드에서 직접 합니다.
+
+### 남은 약점
+- 서버 API가 service_role 키를 쓰므로 RLS 는 서버 코드 실수를 막는 2차 방어이며, 1차 방어는 코드의 소유자 비교입니다.
+- 모든 요청이 서버 한곳을 거치게 만드는 일은 5단계 몫입니다. 옛 공개 이력의 가상 메모는 그대로 남아 있습니다.
