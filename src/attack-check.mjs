@@ -1,7 +1,7 @@
 // The student changes this check as each stage adds an attack to the same app.
 // Never return tokens, private keys, real names, or note bodies.
 export async function runAttackChecks(config) {
-  if (config.step !== 1 && config.step !== 2 && config.step < 1 || config.step > 5) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
+  if (!Number.isInteger(config.step) || config.step < 1 || config.step > 12) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   let app;
   try {
     app = new URL(config.publicAppUrl);
@@ -62,6 +62,22 @@ async function stepThreeChecks(app) {
   for (const [attackId, expected, headers] of cases) {
     const res = await fetch(new URL('/api/notes', app), { headers, redirect: 'error', signal: AbortSignal.timeout(10000) });
     attempts.push({ attackId, expected, observed: `HTTP ${res.status}` });
+  }
+  // 10~12단계: 서명·로그인 없이 보낸 요청이 거부되는지 실제로 보내 봅니다. 심판의 판정이 아닙니다.
+  if (config.step >= 10) {
+    const extra = [
+      ['unsigned_device_approve', '서명 없는 기기 승인 요청은 거부', '/api/device/approve', { method: 'POST', body: '{"deviceId":"0123456789abcdef"}' }],
+      ['anonymous_restore', '로그인 없는 복구 요청은 거부', '/api/restore', { method: 'POST', body: '{"id":"x"}' }],
+      ['anonymous_device_status', '로그인 없는 기기 상태 조회는 거부', '/api/device?deviceId=0123456789abcdef', {}],
+    ];
+    for (const [attackId, expected, path, init] of extra) {
+      try {
+        const res = await fetch(new URL(path, app), { ...init, redirect: 'error', signal: AbortSignal.timeout(10000) });
+        attempts.push({ attackId, expected, observed: `HTTP ${res.status}` });
+      } catch {
+        attempts.push({ attackId, expected, observed: '요청을 보내지 못함(미실행)' });
+      }
+    }
   }
   return attempts;
 }
