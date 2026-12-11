@@ -14,7 +14,7 @@ export async function runAttackChecks(config) {
   }
   if (typeof config.sampleMarker !== 'string' || !config.sampleMarker) throw new Error('가상 메모의 확인 표시를 넣어 주세요.');
   if (config.step === 2) return stepTwoChecks(app);
-  if (config.step >= 3) return stepThreeChecks(app);
+  if (config.step >= 3) return stepThreeChecks(app, config);
   const response = await fetch(new URL('/data.json', app), {
     redirect: 'error', signal: AbortSignal.timeout(10000),
   });
@@ -53,7 +53,7 @@ async function stepTwoChecks(app) {
 }
 
 // 3단계: 로그인 없이·가짜 토큰으로 보낸 요청의 결과만 적습니다. 심판의 판정이 아닙니다.
-async function stepThreeChecks(app) {
+async function stepThreeChecks(app, config) {
   const attempts = [];
   const cases = [
     ['anonymous_note_list', '로그인 없이 목록 요청은 거부', {}],
