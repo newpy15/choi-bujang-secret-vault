@@ -2,10 +2,10 @@
 // 요청 본문의 userId, role, 기기 키, 토큰은 읽지 않고 docs/DECIDER_REQUEST.md의 값만 씁니다.
 export const RULE_IDS = Object.freeze(['device_registered', 'step_up_required', 'resource_scope']);
 
-// 8단계: 자료 구역 나누기. 학생 메모 구역(notes)의 정해진 경로만 지나갈 수 있습니다.
+// 8단계: 자료 구역 나누기. 학생 메모 구역(notes)의 정해진 경로만 지나갈 수 있습니다. 메모 전체 목록(GET /notes)은 여러 사람의 자료를 한꺼번에 열 수 있어 허용하지 않습니다.
 // 강사 공지·다른 구역·관리용 경로는 이름이 같아 보여도 허용 목록에 없으면 거부합니다.
 const ALLOWED_ROUTES = new Set([
-  'GET /notes', 'POST /notes',
+  'POST /notes',
   'GET /notes/:id', 'PUT /notes/:id', 'DELETE /notes/:id',
 ]);
 
