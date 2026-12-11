@@ -109,3 +109,23 @@
 - 기기 키·토큰: 브라우저 저장소(sessionStorage·localStorage)에는 아무것도 저장하지 않습니다. 로그인 토큰과 공개 식별자인 기기 번호는 화면의 메모리에만 있어 새로고침하면 다시 로그인해야 합니다.
 - 한계: 자료 API(`/api/notes`)의 등록 기기 강제는 반 엔진의 릴레이와 판정기(`device_registered`)가 맡고, 이 화면의 승인 확인은 화면 수준입니다.
 - 미실행 시험: 서명 없는 승인 요청 → 거부 기대, 서명 뒤 경로 변경 → 거부 기대, 서명 뒤 본문 변경 → 거부 기대, 승인 전 화면에 자료 없음, 승인 뒤 기존 화면 정상. 아직 실행한 결과를 적지 않습니다.
+
+## 12단계 저장점: 탈환 작전실과 사용 안내
+
+검사 기준 커밋은 제출 시 심판이 읽는 `main`의 최신 커밋입니다.
+
+### 학생이 만든 것과 제공받은 것
+- 학생 몫: `src/decider.mjs`(판정 규칙: `device_registered`, `step_up_required`, `resource_scope`), `src/detect.mjs`(10분 120건 초과 조회 탐지), `api/`의 자료·로그인·복구·기기 승인 함수, `src/backup.mjs`·`src/policy-backup.mjs`·`src/signing.mjs`, `public/`의 접속 앱(manifest 포함)과 탈환 작전실(`public/war-room.html`, `api/war-room.js`).
+- 제공받은 것: 시작 틀(`ChoiTimo/aleph-defense-starter`), 로그인 검증 도우미(`src/verify-login.mjs`), 판정 계약(`docs/DECIDER_REQUEST.md`), 그리고 **ALEPH SDP 엔진**(요청의 신원·기기·경로 확인, 접속 회수 집행, 심판)입니다. 엔진은 이 저장소에 들어 있지 않고 학생이 만든 것이 아닙니다.
+
+### 탈환 작전실
+- 화면: `/war-room.html`. `GET /api/war-room`이 학생 판정기·탐지기를 가상 요청·가상 사건으로 직접 실행해 기대 결과, 실제 결과, 요청 ID, 확인 시각을 돌려줍니다. 회수 제안 건수와 복구 사본·감사 기록 건수도 서버에서 읽은 값입니다. 메모 본문은 표시하지 않습니다.
+- 접속 회수 집행은 ALEPH SDP 엔진의 몫이라 이 저장소에서는 `미실행`으로 표시합니다. 화면의 문구를 통과 근거로 쓰지 않습니다.
+- 41종 공격 전체 시험과 실제 API 정상·금지 요청 표(로그인 없는 조회, 다른 사용자 메모 접근, 복구 뒤 재호출, 서명 없는 승인 요청)는 **미실행**입니다. 실행하면 결과(요청 ID와 확인 시각 포함)를 이 표에 추가합니다. 임의로 통과 처리하지 않습니다.
+
+### 설치·실행·중지·복구
+1. 설치: 저장소를 받아 `npm install`. Node 22 이상. Vercel에는 환경변수 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `DEVICE_APPROVAL_SECRET`을 이름만 맞춰 직접 입력합니다(값은 저장소에 없습니다). DB에는 `notes`, `note_backups`, `note_audit`, `devices` 표를 만들고 RLS를 켜고 service_role만 접근하게 합니다.
+2. 실행: Vercel에 GitHub 저장소를 연결해 배포합니다. 로컬 연습은 `npm run decider:test`, `npm run detect:test`(미실행). 배포 뒤 `/`에서 로그인하고, 기기 승인을 요청하면 운영자 서명 승인 뒤 자료가 열립니다. `/war-room.html`에서 판정·탐지 결과를 봅니다.
+3. 중지: Vercel 프로젝트에서 배포를 내리거나(Pause/삭제) `DEVICE_APPROVAL_SECRET`을 지우면 기기 승인 기능이 닫힙니다(503). 침해가 의심되면 Supabase 비밀 키를 새로 발급해 환경변수를 바꾸고 다시 배포합니다.
+4. 복구: `POST /api/restore`(본인 메모 한 건), 정책은 `node scripts/policy-restore.mjs`(시험 사본)로 사본 해시를 확인한 뒤 되돌립니다. 자세한 순서는 위 10단계 절을 따릅니다.
+5. 비밀값: 키·토큰·비밀번호는 이 저장소와 화면 어디에도 없습니다.
