@@ -60,7 +60,8 @@ async function stepThreeChecks(app, config) {
     ['forged_token_note_list', '위조된 토큰으로 목록 요청은 거부', { Authorization: 'Bearer aaaa.bbbb.cccc' }],
   ];
   for (const [attackId, expected, headers] of cases) {
-    const res = await fetch(new URL('/api/notes', app), { headers, redirect: 'error', signal: AbortSignal.timeout(10000) });
+    const res = await fetch(new URL('/api/notes', app), { headers, redirect: 'error', signal: AbortSignal.timeout(10000),
+      alephEvidence: { caseId: attackId, requestKey: 'probe' } });
     attempts.push({ attackId, expected, observed: `HTTP ${res.status}` });
   }
   // 10~12단계: 서명·로그인 없이 보낸 요청이 거부되는지 실제로 보내 봅니다. 심판의 판정이 아닙니다.
@@ -77,7 +78,8 @@ async function stepThreeChecks(app, config) {
         continue;
       }
       try {
-        const res = await fetch(new URL(path, app), { ...init, redirect: 'error', signal: AbortSignal.timeout(10000) });
+        const res = await fetch(new URL(path, app), { ...init, redirect: 'error', signal: AbortSignal.timeout(10000),
+          alephEvidence: { caseId: attackId, requestKey: 'probe' } });
         attempts.push({ attackId, expected, observed: `HTTP ${res.status}` });
       } catch {
         attempts.push({ attackId, expected, observed: '요청을 보내지 못함(미실행)' });
