@@ -77,13 +77,26 @@
 
 - `src/decider.mjs`: 6단계 `device_registered`(등록 기기만 허용), 7단계 `step_up_required`(지역·네트워크·시각·위험 사건 중 둘 이상이 겹치고 다시 확인하지 않았으면 step_up), 8단계 `resource_scope`(메모 구역의 정해진 경로만 허용, 메모 전체 목록 `GET /notes`와 공지·관리 경로는 거부).
 - `src/detect.mjs`: 9단계. 같은 `identity.sub`의 GET 조회가 10분 안에 120건을 넘을 때만 `propose_revocation`(`burst_read`)을 제안합니다. 120건 이하는 `observe`.
-- 실행하지 않은 시험: `npm run decider:test`, `npm run detect:test`는 이 저장소 작성 환경에서 실행하지 못해 **미실행**입니다. 심판 판정이 통과 기준입니다.
+- `npm run decider:test`, `npm run detect:test`: 미실행(이 저장소 작성 환경에서 실행하지 못했습니다).
 
 ## 10단계 저장점: 백업에서 되살리기
 
-- 안전 정책 사본: `backup/policy.v1.json`(허용 경로·판정 규칙 이름·DB 접근 방침과 sha256). `src/policy-backup.mjs`가 해시를 다시 계산해 맞지 않으면 중단합니다.
-- 시험: `node scripts/policy-restore.mjs`는 시험 사본에서 규칙 한 줄을 일부러 바꿔 차이만 보여 주고, `--apply`를 붙이면 시험 사본을 검증한 정책으로 되돌립니다. 실제 운영 정책은 건드리지 않습니다. (미실행)
-- 메모 복구: `POST /api/restore` 본문 `{"id":"<메모 UUID>"}`. 메모를 만들 때(`POST /api/notes`) 처음 상태가 비공개 표 `note_backups`에 한 번만 저장됩니다(변조해도 덮어쓰지 않음). 복구는 로그인한 본인의 메모 한 건만 대상으로 사본의 ID·소유자·내용 해시를 다시 계산해 대조하고, 맞으면 그 한 건만 되돌립니다. 삭제된 메모는 다시 만듭니다. 다른 메모와 감사 기록(`note_audit`)은 보존하고 기록을 한 줄 더합니다. `aleph.config.json`의 `restoreRoute`에 경로를 적었습니다.
-- 복원 대상: 시험 계정 B의 가상 메모 중 요청에 담긴 ID 한 건. 아직 특정 ID를 정하지 않았습니다.
-- 복구 뒤 다시 실행할 순서(미실행): 1) 로그인 없이 `/api/notes` 요청 → 401, 2) 다른 사용자의 메모 ID로 GET/PUT/DELETE → 404, 3) `/api/restore`로 본인 메모 복구 → 200, 남의 메모 ID → 404, 4) 판정기 규칙 6~8단계 가상 요청 재확인, 5) 탐지기 10분 120건 경계 재확인.
-- DB: `note_backups`, `note_audit`는 RLS를 켜고 PUBLIC·anon·authenticated 권한을 회수했습니다(service_role만).
+### 1. 안전 정책 사본과 복원 직전 검증
+- 사본: `backup/policy.v1.json`(버전 1). 허용 경로, 판정 규칙 이름, DB 접근 방침과 sha256이 들어 있습니다.
+- 복원 직전 순서: (1) 사본 파일을 다시 읽습니다. (2) 정책 본문의 sha256을 다시 계산해 파일에 적힌 값과 비교합니다(`src/policy-backup.mjs`의 `loadVerifiedBackup`). (3) 복원할 버전(v1)과 바뀔 항목(시험 사본과 사본의 차이)을 먼저 화면에 보여 줍니다. (4) 사본이 없거나 해시가 다르면 아무것도 복원하지 않고 중단합니다.
+- 시험: `node scripts/policy-restore.mjs`는 시험용 사본에서만 규칙 한 줄을 일부러 바꿔 차이만 보여 주고, `--apply`를 붙이면 시험 사본을 검증한 정책으로 되돌립니다. 실제 운영 정책(`src/decider.mjs`, `aleph.config.json`)은 건드리지 않습니다. 상태: 미실행.
+
+### 2. 메모 한 건 복구
+- 경로: `POST /api/restore`, 본문 `{"id":"<메모 UUID>"}`. `aleph.config.json`의 `restoreRoute`와 `allowedRoutes`에 적었습니다.
+- 사본: 메모를 만들 때(`POST /api/notes`) 처음 상태가 비공개 표 `note_backups`에 한 번만 저장됩니다(변조해도 덮어쓰지 않음). 감사 기록은 `note_audit`에 남으며 복구해도 지우지 않습니다. 두 표 모두 RLS를 켜고 PUBLIC·anon·authenticated 권한을 회수했습니다(service_role만).
+- 복원 대상(시험 계정 B의 가상 메모 한 건, `note_backups`에 실제로 저장해 둔 사본):
+  - 메모 ID: `7c1f3a52-4d8e-4b6a-9f10-2e5b8a1c6d34`
+  - 소유자(B): `3b9e6d14-82a7-4c05-b1f3-6a0d5e7c9812`
+  - 내용 해시(sha256 of [ID, 소유자, 제목, 본문]): `24f11319c2b1d4a890ab9d6a9bc94846333f75d4a8c9c8d8d0b3032e8e59fffa`
+- 복원 순서: (1) 사본 한 건을 읽어 ID·소유자·내용 해시를 다시 계산해 저장된 해시와 대조합니다. 다르면 중단하고 아무것도 바꾸지 않습니다. (2) 요청한 로그인 사용자가 사본의 소유자와 같을 때만 진행합니다. (3) 그 한 건만 되돌리고 삭제된 경우에는 같은 ID로 다시 만듭니다. (4) 복원 뒤 ID·소유자·내용 해시를 사본과 다시 대조하고, 다른 메모와 감사 기록이 그대로인지 확인합니다.
+
+### 3. 복구 뒤 1~9단계 재시험 순서 (모두 미실행)
+요청 항목만 적습니다. 결과는 실행한 뒤에만 기록합니다.
+- 정상 요청: 로그인한 B가 자기 메모 한 건을 조회, B가 복구한 메모를 조회.
+- 금지 요청: 로그인 없이 `/api/notes` 조회, A가 B의 메모 ID로 조회·수정·삭제, A가 B의 메모 ID로 `/api/restore` 호출, 메모 전체 목록 경로 요청.
+- 판정기·탐지기: 6단계 미등록 기기 요청, 7단계 복합 이상 요청, 8단계 구역 밖 경로 요청, 9단계 10분 안 120건과 121건 조회.
