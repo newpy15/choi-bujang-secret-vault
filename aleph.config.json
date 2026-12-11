@@ -1,5 +1,5 @@
 {
-  "step": 9,
+  "step": 10,
   "repoUrl": "https://github.com/newpy15/choi-bujang-secret-vault",
   "publicAppUrl": "https://choi-bujang-secret-vault-alpha-self.vercel.app/",
   "sampleMarker": "SAMPLE_NOTE_1",
@@ -16,8 +16,9 @@
     "PUT /api/notes/:id",
     "DELETE /api/notes/:id",
     "POST /api/auth/login",
-    "POST /api/auth/signup"
+    "POST /api/auth/signup",
+    "POST /api/restore"
   ],
   "originalApiUrl": "https://neatxwjchhlwofcgadll.supabase.co/rest/v1/notes",
-  "restoreRoute": null
+  "restoreRoute": "POST /api/restore"
 }
