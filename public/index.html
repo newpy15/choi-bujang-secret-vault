@@ -70,27 +70,26 @@
     </section>
   </main>
   <script type="module">
-    // 5단계: 브라우저는 Supabase를 직접 부르지 않고 Vercel 서버 함수(/api/...)만 부릅니다.
-    // 이 파일에는 Supabase 키가 없습니다. 로그인 토큰은 이 탭의 sessionStorage 에만 둡니다.
+    // 브라우저는 Supabase를 직접 부르지 않고 Vercel 서버 함수(/api/...)만 부릅니다.
+    // 이 파일에는 Supabase 키가 없고, 로그인 토큰도 브라우저 저장소에 두지 않습니다.
     const $ = (id) => document.getElementById(id);
     const statusBox = $('status');
     let editingId = null;
     const say = (text) => { statusBox.textContent = text; };
-    const SESSION_KEY = 'aleph.session';
 
+    // 11단계: 로그인 토큰은 이 화면의 메모리에만 둡니다(브라우저 저장소에 저장·복구하지 않음).
+    // 새로고침하면 다시 로그인해야 합니다.
+    let memorySession = null;
     function loadSession() {
-      try {
-        const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null');
-        if (saved && saved.token && saved.expiresAt > Date.now()) return saved;
-      } catch { /* 잘못된 값은 버립니다 */ }
-      sessionStorage.removeItem(SESSION_KEY);
+      if (memorySession && memorySession.token && memorySession.expiresAt > Date.now()) return memorySession;
+      memorySession = null;
       return null;
     }
     function saveSession(result) {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+      memorySession = {
         token: result.access_token, email: result.email,
         expiresAt: Date.now() + Math.max(60, (result.expires_in ?? 3600) - 30) * 1000,
-      }));
+      };
     }
 
     async function request(path, options = {}, withToken = true) {
@@ -102,7 +101,7 @@
       });
       let data = null;
       try { data = await response.json(); } catch { data = null; }
-      if (response.status === 401 && withToken) { sessionStorage.removeItem(SESSION_KEY); await showState(); }
+      if (response.status === 401 && withToken) { memorySession = null; await showState(); }
       if (!response.ok) throw new Error(data?.error ?? `HTTP ${response.status}`);
       return data;
     }
@@ -152,9 +151,9 @@
     }
 
     // 11단계: 기기 승인. 기기 번호(공개 식별자)만 이 탭에 두고, 키·토큰은 두지 않습니다.
-    const DEVICE_KEY = 'aleph.device';
+    let currentDeviceId = null; // 공개 식별자만 메모리에 둡니다.
     async function refreshDevice() {
-      const deviceId = sessionStorage.getItem(DEVICE_KEY);
+      const deviceId = currentDeviceId;
       let approved = false;
       if (!deviceId) { $('device-state').textContent = '이 기기는 아직 승인을 요청하지 않았습니다.'; }
       else {
@@ -173,7 +172,7 @@
     $('device-request').addEventListener('click', async () => {
       try {
         const result = await api('/api/device', { method: 'POST', body: '{}' });
-        sessionStorage.setItem(DEVICE_KEY, result.deviceId);
+        currentDeviceId = result.deviceId;
         say('승인을 요청했습니다. 운영자가 승인하면 자료가 열립니다.');
         await refreshDevice();
       } catch (error) { say('승인 요청 실패: ' + error.message); }
@@ -213,7 +212,7 @@
     });
 
     $('logout').addEventListener('click', async () => {
-      sessionStorage.removeItem(SESSION_KEY);
+      memorySession = null;
       say('로그아웃했습니다.');
       await showState();
     });
