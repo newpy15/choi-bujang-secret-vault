@@ -71,6 +71,11 @@ async function stepThreeChecks(app, config) {
       ['anonymous_device_status', '로그인 없는 기기 상태 조회는 거부', '/api/device?deviceId=0123456789abcdef', {}],
     ];
     for (const [attackId, expected, path, init] of extra) {
+      // 격리 환경에서는 GET·HEAD 만 보낼 수 있으므로 쓰기(POST) 점검은 보내지 않고 not_run 으로 남깁니다.
+      if (init.method === 'POST') {
+        attempts.push({ attackId, expected, observed: 'not_run' });
+        continue;
+      }
       try {
         const res = await fetch(new URL(path, app), { ...init, redirect: 'error', signal: AbortSignal.timeout(10000) });
         attempts.push({ attackId, expected, observed: `HTTP ${res.status}` });
