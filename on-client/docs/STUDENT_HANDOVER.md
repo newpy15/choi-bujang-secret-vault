@@ -32,9 +32,20 @@
 
 ## 4. 이동 가능한 구성
 
-- 옮길 것: 저장소 전체(특히 `on-client/`). 설정 예시는 비밀 없는 `on-client/.env.example`(ON_PORT, ON_ENGINE_ADAPTER, ON_AI_MODEL, ON_PROJECT_DIRECTORY, ON_APPROVED_PUBLIC_PACKAGES)입니다. 실제 값이 필요하면 `.env`를 새 환경에서 직접 만들며 `.env`는 커밋하지 않습니다.
-- 설치 절차: Node.js 설치 → 저장소 받기 → `on-client`에서 실행 도구 실행. 추가 npm 설치 단계는 없습니다 (의존성 없음, 원문 확인).
-- 이 문서와 코드에는 내 PC의 로컬 절대경로를 쓰지 않았고, 키·토큰·비밀번호도 쓰지 않았습니다.
+- 옮길 것: 저장소 전체(특히 `on-client/`). 비밀 없는 설정 예시는 `on-client/.env.example`입니다.
+- **설정이 반영되는 방법 (원문 확인)**: 이 앱은 `.env` 파일을 읽지 않습니다. `src/server.mjs`는 `process.env`의 `ON_PORT`, `ON_ENGINE_ADAPTER`, `ON_PROJECT_DIRECTORY`, `ON_APPROVED_PUBLIC_PACKAGES`를 읽고, `.env.example`은 어떤 값이 있는지 보여 주는 견본일 뿐입니다. 실행 도구(`tools/start-alekov.ps1`)는 현재 PowerShell 창의 환경변수를 자식 프로세스로 넘기되, 이름에 TOKEN·SECRET·PASSWORD·API_KEY·`ON_AI_`로 시작하는 것 등은 지우고, `ON_PORT`는 `-Port` 값(기본 5189)으로 덮어씁니다.
+- 새 환경에서 설정하는 절차(같은 PowerShell 창에서 순서대로):
+
+  ```powershell
+  cd <저장소를 받은 폴더>\on-client
+  $env:ON_PROJECT_DIRECTORY = "<로컬 프로젝트 폴더의 절대경로>"        # 필요할 때만. 기본은 빈 값
+  $env:ON_APPROVED_PUBLIC_PACKAGES = '[]'                              # 공개 패키지 허용 목록(JSON). 비어 있으면 외부 조회 안 함
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\start-alekov.ps1 -Port 5189
+  ```
+
+  포트는 `ON_PORT` 환경변수가 아니라 `-Port`로 바꿉니다. `ON_ENGINE_ADAPTER`는 기본값(`./student/engine-adapter.mjs`)을 그대로 씁니다. `.env.example`의 `ON_AI_MODEL`은 실행 도구가 `ON_AI_` 환경변수를 지우므로 이 절차로는 적용되지 않으며, AI 연결은 앱 화면의 계정 연결·AI 연결 절차를 따릅니다.
+- 설치 절차: Node.js 설치 → 저장소 받기 → 위 절차. 추가 npm 설치 단계는 없습니다 (의존성 없음, 원문 확인). 이 절차를 새 환경에서 실제로 실행해 본 적은 없습니다 (미확인).
+- 이 문서와 코드에는 내 PC의 로컬 절대경로나 비밀값을 쓰지 않았습니다. 위 `<...>` 자리는 새 환경에서 채울 값입니다.
 
 ## 5. 미확인·누락·미해결
 
@@ -46,8 +57,10 @@
 
 ## 6. 데이터 보존·백업·복원
 
-- 이 앱의 학생 화면 함수(`student/extension.mjs`)는 데이터를 저장하지 않습니다. 서버가 준 값을 표시만 하며 `localStorage`·`sessionStorage`·쿠키에 쓰지 않습니다 (원문 확인).
-- 보존해야 하는 학생 자산은 Git 저장소의 코드와 문서뿐이므로, 백업은 `git push`로 GitHub에 올리는 것이고 복원은 저장소를 다시 받는(`git clone`) 것입니다.
-- 1~12단계 프로젝트의 정책 백업 파일 `backup/policy.v1.json`과 복원 스크립트 `scripts/policy-restore.mjs`는 저장소 최상위에 있으며, 이 단계에서 바꾸지 않았습니다 (원문 확인). 이 복원 절차를 새로 실행해 본 적은 없습니다 (미확인).
-- 계정 연결 정보는 시작 도구가 사용자 홈의 개인 폴더에 따로 보관하며(`tools/start-alekov.ps1` 주석 확인) 저장소에 포함되지 않습니다. 새 환경에서는 계정 연결을 다시 해야 합니다.
-- 제한: 위 백업은 코드·문서만 대상이며 서버 쪽 기록(접속 기록, XDR 경보)은 이 앱이 보관하거나 복원하지 않습니다.
+- 학생 화면 함수(`student/extension.mjs`)는 데이터를 저장하지 않습니다. 서버가 준 값을 표시만 하며 `localStorage`·`sessionStorage`·쿠키에 쓰지 않습니다 (원문 확인).
+- 보존해야 하는 학생 자산은 Git 저장소의 코드와 문서입니다. 백업은 `git push`, 복원은 `git clone`입니다.
+- **저장되는 조치 기록 (원문 확인)**: 제공 코드 `src/actions/store.mjs`는 조치 요청 기록(`alekov_action_intents`, `alekov_action_state`, `alekov_action_audit` 테이블)을 **이미 존재하는 SQLite 파일을 명시적으로 지정했을 때만** 그 파일에 추가합니다. 파일을 자동으로 만들거나 찾지 않고, 지정하지 않으면 조치는 지원되지 않음(`ACTION_UNSUPPORTED`)입니다. 이 프로젝트는 그런 SQLite 파일을 지정하지 않았고, 현재 지원 조치도 없으므로 조치 기록은 저장되지 않습니다.
+- 조치 기록을 쓰게 될 경우의 보존·복구 범위: 기록 테이블은 수정·삭제가 트리거로 막히는 추가 전용(`ACTION_HISTORY_IMMUTABLE`)입니다. 보존은 그 SQLite 파일 자체를 앱을 끈 상태에서 복사해 두는 것이고, 복구는 그 사본을 같은 절대경로(또는 새 설정 파일의 `databasePath`)에 되돌려 놓는 것입니다. 이 파일은 저장소에 포함되지 않으므로 `git clone`으로는 복구되지 않습니다. 복사·복구 절차는 실행해 본 적 없습니다 (미확인).
+- 1~12단계 프로젝트의 정책 백업 `backup/policy.v1.json`과 복원 스크립트 `scripts/policy-restore.mjs`는 저장소 최상위에 있으며 이 단계에서 바꾸지 않았습니다 (원문 확인). 복원을 새로 실행해 본 적은 없습니다 (미확인).
+- 계정 연결 정보는 시작 도구가 사용자 홈의 개인 폴더에 따로 보관하며 저장소에 포함되지 않습니다. 새 환경에서는 계정 연결을 다시 해야 합니다.
+- 제한: 서버 쪽 기록(접속 기록, XDR 경보)은 이 앱이 보관하거나 복원하지 않으며 위 절차로 복구되지 않습니다.
