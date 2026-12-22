@@ -550,6 +550,74 @@ function renderExplanation({ event, explanation, checkedAt } = {}) {
   return root;
 }
 
+const ACTION_STATUS = {
+  idle: '아직 미실행(idle)',
+  loading: '조치 상태를 불러오는 중(loading)',
+  prepared: '준비됨·미실행(prepared)',
+  executing: '서버에 전달 중(executing)',
+  pending: '서버 접수·처리 중(pending)',
+  denied: '거절(denied)',
+  failed: '실패(failed)',
+  unknown: '결과 불명(unknown)',
+  expired: '확인 기한 지남(expired)',
+  error: '요청 처리 안 됨(error)',
+};
+
+function renderAction({ status, event, actionId, target, receipt, observation, message, confirmationExpiresAt, error } = {}) {
+  const root = document.createElement('section');
+  root.setAttribute('aria-label', '조치 상태');
+  const effectConfirmed = status === 'succeeded' && observation && observation.effectApplied === true;
+  let label;
+  if (status === 'succeeded') label = effectConfirmed ? '효과 확인(succeeded)' : '결과 불명(unknown): 연동 시스템이 효과를 확인하지 않았습니다';
+  else label = Object.prototype.hasOwnProperty.call(ACTION_STATUS, status) ? ACTION_STATUS[status] : '결과 불명(unknown)';
+  root.appendChild(text('p', '조치 상태: ' + label, 'action-status'));
+
+  if (status === 'idle' || status === undefined || status === null) {
+    root.appendChild(text('p', '조치를 준비하지 않았습니다. 지금 기록에는 연동 시스템이 지원하는 조치가 없어 조치 준비 버튼이 나오지 않는 것이 정상입니다. 조치는 제공 화면의 버튼으로만 진행합니다.'));
+    return root;
+  }
+
+  const rows = [];
+  if (event && event.id !== undefined && event.id !== null) rows.push(['사건 ID', String(event.id)]);
+  if (event && Array.isArray(event.evidence) && event.evidence.length) rows.push(['근거 ID', event.evidence.map(x => String(x && x.id)).join(', ')]);
+  if (actionId) rows.push(['조치', String(actionId)]);
+  if (target && target.id !== undefined) rows.push(['실제 대상', String(target.id)]);
+  if (target && target.generation !== undefined) rows.push(['대상 세대(generation)', String(target.generation)]);
+  if (receipt && receipt.requestId) rows.push(['요청 ID(requestId)', String(receipt.requestId)]);
+  if (receipt && receipt.receiptId) rows.push(['접수증 ID(receiptId)', String(receipt.receiptId)]);
+  if (receipt && receipt.version !== undefined) rows.push(['버전(version)', String(receipt.version)]);
+  if (status === 'prepared' && confirmationExpiresAt) rows.push(['확인 기한', String(confirmationExpiresAt)]);
+  const dl = document.createElement('dl');
+  for (const [k, v] of rows) {
+    dl.appendChild(text('dt', k));
+    dl.appendChild(text('dd', v));
+  }
+  root.appendChild(dl);
+
+  const note = t => root.appendChild(text('p', t));
+  if (status === 'prepared') note('준비만 되었고 실행하지 않았습니다. 대상과 조치를 확인한 뒤 제공 화면의 버튼을 사용하세요.');
+  else if (status === 'executing') note('서버에 전달하는 중입니다. 결과가 아직 확인되지 않았습니다.');
+  else if (status === 'pending') note('서버가 요청을 받아 처리 중입니다. 서버가 받았다는 확인(ACK)은 효과가 적용되었다는 뜻이 아니며, 결과는 아직 확인되지 않았습니다.');
+  else if (status === 'succeeded' && effectConfirmed) {
+    note('연동 시스템이 효과를 확인했습니다. 관측 시각: ' + String(observation.observedAt || '확인 불가') + ' · effectApplied: true');
+  } else if (status === 'succeeded') note('효과가 확인되지 않았으므로 성공으로 보지 않습니다. 제공 화면의 연동 시스템 결과만 재조회를 사용하세요.');
+  else if (status === 'denied' || status === 'failed') note((status === 'denied' ? '연동 시스템이 거절했습니다: ' : '연동 시스템 처리가 실패했습니다: ') + String(message || '사유 없음'));
+  else if (status === 'unknown') note('결과를 알 수 없습니다. 효과가 없다고도, 적용되었다고도 판단하지 마세요. 제공 화면에서 연동 시스템 결과만 재조회하세요.');
+  else if (status === 'expired') note('확인 기한이 지났습니다. 조치를 다시 준비하세요.');
+  else if (status === 'error') {
+    const code = error && error.code ? String(error.code) : 'UNKNOWN';
+    note('요청이 처리되지 않았습니다. 코드: ' + code + ' · ' + String((error && error.message) || message || '알 수 없는 오류'));
+  } else if (status === 'loading') note('불러오는 중입니다.');
+  else note('확인 불가(unknown): 알 수 없는 상태 값입니다.');
+
+  const drawn = status === 'prepared' || status === 'executing' || status === 'pending' || effectConfirmed;
+  if (drawn && event && event.id !== undefined && event.id !== null) {
+    root.setAttribute('data-student-action-event', String(event.id));
+    if (receipt && receipt.requestId) root.setAttribute('data-student-action-request', String(receipt.requestId));
+  }
+  return root;
+}
+
 export function createStudentView() {
   return {
     renderIdentity,
@@ -559,6 +627,6 @@ export function createStudentView() {
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
     renderAiConnection,
     renderExplanation,
-    renderAction() { return '학생 구현 대기: 현재 사건·조치·실제 대상·사람 확인·ACK와 원천 효과·unknown을 구분하세요.'; },
+    renderAction,
   };
 }
