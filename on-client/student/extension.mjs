@@ -160,7 +160,14 @@ function renderEvents({ status, mode, data, error } = {}) {
   }
 
   const events = data.filter(item => item && typeof item === 'object')
-    .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    .sort((a, b) => {
+      const ta = Date.parse(a.at);
+      const tb = Date.parse(b.at);
+      const va = Number.isNaN(ta) ? -Infinity : ta;
+      const vb = Number.isNaN(tb) ? -Infinity : tb;
+      if (va === vb) return 0;
+      return vb > va ? 1 : -1;
+    });
   const filters = { kind: 'all', appId: 'all', access: 'all' };
   const controls = document.createElement('div');
   const list = document.createElement('ul');
