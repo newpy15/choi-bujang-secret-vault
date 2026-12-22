@@ -75,10 +75,60 @@ function renderIdentity({ me, devices, sessions } = {}) {
   return root;
 }
 
+const DECISION_LABELS = { allow: '허용(allow)', deny: '거부(deny)', challenge: '추가 확인 필요(challenge)' };
+
+function renderDecision({ status, mode, data, error, appId } = {}) {
+  const root = document.createElement('section');
+  root.setAttribute('data-student-decision', '');
+  root.setAttribute('aria-label', '업무 앱 접속 판정');
+  const modeLabel = MODE_LABELS[mode];
+  if (modeLabel) root.appendChild(text('p', '자료 상태: ' + modeLabel, 'decision-mode'));
+
+  if (status === 'idle' || status === undefined || status === null) {
+    root.appendChild(text('p', '앱을 고르고 접속을 요청하세요', 'decision-idle'));
+    return root;
+  }
+  if (status === 'loading') {
+    root.appendChild(text('p', '판정 확인 중' + (appId ? ' (앱: ' + appId + ')' : ''), 'decision-loading'));
+    return root;
+  }
+  if (status === 'error') {
+    const message = error && error.message ? error.message : '알 수 없는 오류';
+    root.appendChild(text('p', '요청 실패: ' + message, 'decision-error'));
+    root.appendChild(text('p', '이것은 거부 판정이 아니며, 접속 여부를 확인하지 못했습니다.', 'decision-error-note'));
+    return root;
+  }
+  if (status !== 'ok' || !data) {
+    root.appendChild(text('p', '확인 불가(unknown): 허용되지 않았습니다.', 'decision-unknown'));
+    return root;
+  }
+
+  const raw = typeof data.decision === 'string' ? data.decision : 'unknown';
+  const known = Object.prototype.hasOwnProperty.call(DECISION_LABELS, raw);
+  const list = document.createElement('dl');
+  const add = (term, value, cls) => {
+    list.appendChild(text('dt', term));
+    list.appendChild(text('dd', value, cls));
+  };
+  add('앱', data.appId || appId || '확인 불가');
+  if (known) {
+    add('판정', DECISION_LABELS[raw], 'decision-' + raw);
+  } else {
+    add('판정', '확인 불가(unknown) · 허용되지 않았습니다', 'decision-unknown');
+  }
+  add('이유', data.reason ? String(data.reason) : '이유 없음');
+  add('판정 시각', data.checkedAt ? String(data.checkedAt) : '확인 불가');
+  root.appendChild(list);
+  if (raw === 'challenge') {
+    root.appendChild(text('p', '추가 확인이 필요합니다. 이 앱이 확인 절차를 대신하지 않습니다.', 'decision-note'));
+  }
+  return root;
+}
+
 export function createStudentView() {
   return {
     renderIdentity,
-    renderDecision() { return '학생 구현 대기: 서버의 판정과 이유를 연결하세요.'; },
+    renderDecision,
     renderEvents() { return '학생 구현 대기: 본인 접속·XDR 기록을 연결하세요.'; },
     renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
