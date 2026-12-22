@@ -458,22 +458,95 @@ function renderAiConnection({ status, mode, data, error, checkedAt, explanationA
 function renderExplanation({ event, explanation, checkedAt } = {}) {
   const root = document.createElement('section');
   root.setAttribute('aria-label', '사건 설명');
-  const id = event && event.id !== undefined ? String(event.id) : '확인 불가';
-  if (explanation && explanation.status === 'ok' && explanation.data) {
-    root.setAttribute('data-student-explanation-event', id);
-    root.appendChild(text('p', '사건 ID: ' + id));
-    root.appendChild(text('p', String(explanation.data.summary || '')));
-    if (checkedAt) root.appendChild(text('p', '확인 시각: ' + String(checkedAt)));
+  if (!event || typeof event !== 'object') {
+    root.appendChild(text('p', '보안 기록에서 기록을 먼저 고르세요', 'explanation-no-event'));
     return root;
   }
-  if (explanation && explanation.status === 'error') {
+  const id = event.id !== undefined && event.id !== null ? String(event.id) : '확인 불가';
+  if (!explanation || explanation.status === 'idle') {
+    root.appendChild(text('p', '사건 ID: ' + id));
+    root.appendChild(text('p', '사건 설명 전: 아직 설명을 요청하지 않았습니다', 'explanation-idle'));
+    return root;
+  }
+  if (explanation.status === 'loading') {
+    root.appendChild(text('p', '사건 ID: ' + id));
+    root.appendChild(text('p', '설명 요청 중', 'explanation-loading'));
+    return root;
+  }
+  if (explanation.status === 'error') {
     const code = explanation.error && explanation.error.code ? String(explanation.error.code) : 'UNKNOWN';
     const message = explanation.error && explanation.error.message ? String(explanation.error.message) : '알 수 없는 오류';
-    root.appendChild(text('p', '사건 설명 실패 · 코드: ' + code + ' · ' + message));
-    root.appendChild(text('p', '사건 기록은 그대로입니다.'));
+    root.appendChild(text('p', 'AI 설명 실패: ' + message + ' (코드: ' + code + ')', 'explanation-error'));
+    root.appendChild(text('p', '기록은 그대로입니다. 업무 앱 판정과 보안 기록은 계속 사용할 수 있으며 이것은 과제 실패가 아닙니다.'));
+    root.appendChild(text('p', '이미 실행했다고 답한 설명은 쓸 수 없습니다.'));
     return root;
   }
-  root.appendChild(text('p', explanation && explanation.status === 'loading' ? '사건 설명 중' : '사건 설명 전'));
+  const data = explanation.data;
+  if (explanation.status !== 'ok' || !data || typeof data !== 'object') {
+    root.appendChild(text('p', '확인 불가(unknown): 설명을 확인할 수 없어 표시하지 않습니다.', 'explanation-unknown'));
+    return root;
+  }
+
+  const evidence = Array.isArray(event.evidence) ? event.evidence : [];
+  const rules = Array.isArray(event.rules) ? event.rules : [];
+  const citedIds = Array.isArray(data.evidenceIds) ? data.evidenceIds.map(String) : [];
+  const missing = citedIds.filter(cid => !evidence.some(item => item && String(item.id) === cid));
+  if (data.executed === true || missing.length || !citedIds.length) {
+    const reason = data.executed === true
+      ? '이미 실행했다고 답한 설명은 쓸 수 없습니다.'
+      : (missing.length
+        ? '근거가 맞지 않습니다: 이 기록에 없는 근거 ID(' + missing.join(', ') + ')를 인용했습니다.'
+        : '근거가 부족합니다: 인용한 근거 ID가 없습니다.');
+    root.appendChild(text('p', '이 설명은 쓸 수 없습니다. ' + reason, 'explanation-rejected'));
+    root.appendChild(text('p', '사건 ID: ' + id + ' · 내용을 지어내지 않고 기록은 그대로 둡니다.'));
+    return root;
+  }
+
+  root.setAttribute('data-student-explanation-event', id);
+  root.appendChild(text('p', '사건 ID: ' + id));
+  root.appendChild(text('h4', 'AI 설명(참고용)'));
+  root.appendChild(text('p', String(data.summary || '')));
+  if (checkedAt) root.appendChild(text('p', '확인 시각: ' + String(checkedAt)));
+
+  root.appendChild(text('h5', '인용한 근거'));
+  const evList = document.createElement('ul');
+  for (const cid of citedIds) {
+    const item = evidence.find(x => x && String(x.id) === cid);
+    evList.appendChild(text('li', cid + ' — ' + String(item.text)));
+  }
+  root.appendChild(evList);
+
+  root.appendChild(text('h5', '규칙'));
+  const ruleList = document.createElement('ul');
+  for (const r of rules) ruleList.appendChild(text('li', String(r && r.id) + ' — ' + String(r && r.text)));
+  if (!rules.length) ruleList.appendChild(text('li', '규칙 없음'));
+  root.appendChild(ruleList);
+
+  root.appendChild(text('h5', '확인 불가 상태'));
+  const state = event.state || {};
+  const unknowns = [];
+  if (state.access === 'unknown' || state.access === undefined) unknowns.push('접속: 확인 불가(unknown)');
+  if (state.session === 'unknown' || state.session === undefined) unknowns.push('세션: 확인 불가(unknown)');
+  if (state.device === 'unknown' || state.device === undefined) unknowns.push('기기: 확인 불가(unknown)');
+  const unList = document.createElement('ul');
+  for (const u of unknowns) unList.appendChild(text('li', u));
+  if (!unknowns.length) unList.appendChild(text('li', '없음'));
+  root.appendChild(unList);
+
+  root.appendChild(text('h5', '제안'));
+  const proposals = Array.isArray(data.proposals) ? data.proposals : [];
+  if (!proposals.length) {
+    const supported = Array.isArray(event.supportedActions) ? event.supportedActions : [];
+    root.appendChild(text('p', supported.length === 0
+      ? '연동 시스템이 지원하는 조치가 없어 제안이 없습니다(정상)'
+      : 'AI가 제안한 조치가 없습니다'));
+  } else {
+    const pl = document.createElement('ul');
+    for (const p of proposals) {
+      pl.appendChild(text('li', '조치: ' + String(p && p.action) + ' · 이유: ' + String(p && p.reason) + ' · 사람 확인이 필요하며 실행되지 않았습니다'));
+    }
+    root.appendChild(pl);
+  }
   return root;
 }
 
