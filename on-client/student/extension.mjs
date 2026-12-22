@@ -400,6 +400,83 @@ function renderStatus({ devices, sessions, notifications, diagnostics, mode } = 
   return root;
 }
 
+const AI_ERROR_GUIDES = [
+  [/(NOT_READY|PREPAR|PENDING|UNAVAILABLE_UNKNOWN|UNKNOWN|NOT_CONFIGURED|NATIVE_HOST_DISABLED|AUDIENCE)/i, '권한 준비 중이거나 확인 불가입니다. 학생 잘못이 아닙니다. 담당자에게 계정 연결과 앱 권한 확인을 요청하세요.'],
+  [/(CANCEL|ABORT)/i, '취소됨. 이전 결과는 현재 결과가 아닙니다.'],
+  [/(TIMEOUT|TIMED_OUT|RATE|THROTTL|NETWORK|FETCH|CONNECT|ECONN|429)/i, '요청 제한, 시간 초과 또는 네트워크 문제입니다. 잠시 뒤 직접 다시 점검하세요.'],
+  [/(AUTH|UNAUTHORIZED|TOKEN|LOGIN|401)/i, '인증에 실패했습니다. 계정 연결을 다시 확인하고 담당자에게 확인하세요.'],
+  [/(FORBIDDEN|DENIED|ACCESS|403|RESTRICT)/i, '접근이 제한되었습니다. 계정 연결을 다시 확인하고 담당자에게 확인하세요.'],
+  [/(QUOTA|LIMIT|USAGE|BUDGET|CAPACITY)/i, '반 사용량 또는 이용 한도에 걸렸습니다. 담당자에게 확인하세요.'],
+  [/(HOURS|SCHEDULE|WINDOW|TIME_NOT|OUTSIDE|CLOSED)/i, '지금은 이용 시간이 아닙니다. 이용 시간을 확인하세요.'],
+  [/(MODEL)/i, '쓸 수 있는 모델이 없습니다. 담당자에게 모델 허용 설정 확인을 요청하세요.'],
+];
+
+function aiGuide(code, message) {
+  const key = String(code || '') + ' ' + String(message || '');
+  // 취소·모델·이용 시간·한도와 같이 구체적인 원인을 먼저 확인한 뒤 넓은 원인을 확인한다.
+  const priority = [1, 7, 6, 2, 5, 4, 3, 0];
+  for (const i of priority) {
+    if (AI_ERROR_GUIDES[i][0].test(key)) return AI_ERROR_GUIDES[i][1];
+  }
+  return '원인을 확인할 수 없습니다(확인 불가). 담당자에게 확인을 요청하세요. 연결 완료로 보지 마세요.';
+}
+
+function renderAiConnection({ status, mode, data, error, checkedAt, explanationAccepted } = {}) {
+  const root = document.createElement('section');
+  root.setAttribute('data-student-ai-connection', '');
+  root.setAttribute('aria-label', 'AI 연결 점검');
+  const modeLabel = MODE_LABELS[mode];
+  if (modeLabel) root.appendChild(text('p', '자료 상태: ' + modeLabel));
+
+  if (status === 'loading') {
+    root.appendChild(text('p', 'AI 연결 점검 중', 'ai-loading'));
+    root.appendChild(text('p', '취소하면 늦게 온 응답은 현재 결과로 보여 주지 않습니다.'));
+    return root;
+  }
+  if (status === 'ok' && data) {
+    const kind = data.audienceAuthorization === 'verified' ? '앱 권한 확인 후 점검(verified)' : data.audienceAuthorization === 'test' ? '시험 연결 점검(test)' : '확인 불가(unknown)';
+    root.appendChild(text('p', kind, 'ai-ok'));
+    root.appendChild(text('p', '모델 수: ' + (data.modelCount === undefined || data.modelCount === null ? '확인 불가' : String(data.modelCount))));
+    root.appendChild(text('p', '점검 시각: ' + (checkedAt ? String(checkedAt) : '확인 불가')));
+    root.appendChild(text('p', '연결만 점검했습니다. 사건 설명은 아직 실행하지 않았습니다. 모델 목록 응답은 사건 설명이 아닙니다.', 'ai-not-explained'));
+    root.appendChild(text('p', '다시 점검은 사용자가 현재 API 연결 점검 버튼을 직접 누르는 것입니다. 자동으로 다시 점검하지 않습니다.'));
+    return root;
+  }
+  if (status === 'error') {
+    const code = error && error.code ? String(error.code) : 'UNKNOWN';
+    const message = error && error.message ? String(error.message) : '알 수 없는 오류';
+    root.appendChild(text('p', 'AI 연결 실패 · 코드: ' + code + ' · ' + message, 'ai-error'));
+    root.appendChild(text('p', aiGuide(code, message), 'ai-guide'));
+    root.appendChild(text('p', '다시 점검은 사용자가 버튼을 직접 누르는 것입니다. 자동으로 다시 점검하지 않습니다. 이전 결과는 현재 결과가 아닙니다.'));
+    return root;
+  }
+  // idle 또는 알 수 없는 상태: 이전 점검 결과를 모두 지우고 점검 전으로 되돌린다.
+  root.appendChild(text('p', 'AI 연결 점검 전', 'ai-idle'));
+  return root;
+}
+
+function renderExplanation({ event, explanation, checkedAt } = {}) {
+  const root = document.createElement('section');
+  root.setAttribute('aria-label', '사건 설명');
+  const id = event && event.id !== undefined ? String(event.id) : '확인 불가';
+  if (explanation && explanation.status === 'ok' && explanation.data) {
+    root.setAttribute('data-student-explanation-event', id);
+    root.appendChild(text('p', '사건 ID: ' + id));
+    root.appendChild(text('p', String(explanation.data.summary || '')));
+    if (checkedAt) root.appendChild(text('p', '확인 시각: ' + String(checkedAt)));
+    return root;
+  }
+  if (explanation && explanation.status === 'error') {
+    const code = explanation.error && explanation.error.code ? String(explanation.error.code) : 'UNKNOWN';
+    const message = explanation.error && explanation.error.message ? String(explanation.error.message) : '알 수 없는 오류';
+    root.appendChild(text('p', '사건 설명 실패 · 코드: ' + code + ' · ' + message));
+    root.appendChild(text('p', '사건 기록은 그대로입니다.'));
+    return root;
+  }
+  root.appendChild(text('p', explanation && explanation.status === 'loading' ? '사건 설명 중' : '사건 설명 전'));
+  return root;
+}
+
 export function createStudentView() {
   return {
     renderIdentity,
@@ -407,8 +484,8 @@ export function createStudentView() {
     renderEvents,
     renderStatus,
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
-    renderAiConnection() { return '학생 구현 대기: 모델 응답 점검과 실제 사건 설명을 구분하고 AI 오류·취소·수동 복구를 안내하세요.'; },
-    renderExplanation() { return '학생 구현 대기: 선택한 사건의 근거·규칙·현재 상태와 AI 설명을 연결하세요. 제안은 자동 실행하지 않습니다.'; },
+    renderAiConnection,
+    renderExplanation,
     renderAction() { return '학생 구현 대기: 현재 사건·조치·실제 대상·사람 확인·ACK와 원천 효과·unknown을 구분하세요.'; },
   };
 }
