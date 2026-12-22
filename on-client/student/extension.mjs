@@ -228,6 +228,20 @@ function renderEvents({ status, mode, data, error } = {}) {
     for (const item of Array.isArray(e.rules) ? e.rules : []) ru.appendChild(text('li', String(item.id) + ': ' + String(item.text)));
     if (!ru.children.length) ru.appendChild(text('li', '규칙 없음'));
     box.appendChild(ru);
+    const actions = Array.isArray(e.supportedActions) ? e.supportedActions : [];
+    if (actions.length) {
+      box.appendChild(text('h5', '조치'));
+      for (const a of actions) {
+        const name = typeof a === 'string' ? a : String((a && (a.id || a.action || a.name || a.type)) || '조치');
+        const ab = document.createElement('button');
+        ab.type = 'button';
+        ab.disabled = true;
+        ab.textContent = name + ' 미지원';
+        ab.setAttribute('aria-label', name + ' 미지원');
+        box.appendChild(ab);
+      }
+      box.appendChild(text('p', '아직 지원하지 않는 조치입니다. 조치 실행 연결은 준비 중이며 어떤 요청도 보내지 않습니다.'));
+    }
     detail.appendChild(box);
   };
 
@@ -262,12 +276,136 @@ function renderEvents({ status, mode, data, error } = {}) {
   return root;
 }
 
+function describeLoad(name, input) {
+  const box = document.createElement('div');
+  box.appendChild(text('h4', name));
+  const modeLabel = input && MODE_LABELS[input.mode];
+  if (modeLabel) box.appendChild(text('p', '자료 상태: ' + modeLabel));
+  return box;
+}
+
+function renderStatus({ devices, sessions, notifications, diagnostics, mode } = {}) {
+  const root = document.createElement('section');
+  root.setAttribute('data-student-status', '');
+  root.setAttribute('aria-label', '기기·세션·알림·연결 점검');
+  const modeLabel = MODE_LABELS[mode];
+  if (modeLabel) root.appendChild(text('p', '자료 상태: ' + modeLabel, 'status-mode'));
+  const copyLines = [];
+
+  const failure = (what, input) => {
+    const message = input && input.error && input.error.message ? String(input.error.message) : '알 수 없는 오류';
+    const code = input && input.error && input.error.code ? String(input.error.code) : '';
+    const timeout = /timeout|timed out|abort|ETIMEDOUT|시간 초과/i.test(message + ' ' + code);
+    return (timeout ? '시간 초과: ' : '') + what + '을(를) 불러오지 못했습니다: ' + message + ' · 다시 시도는 위쪽 다시 불러오기 버튼을 직접 누르세요';
+  };
+
+  const devBox = describeLoad('등록된 기기', devices);
+  if (!devices || devices.status === 'loading') devBox.appendChild(text('p', '기기 불러오는 중', 'status-loading'));
+  else if (devices.status === 'error') devBox.appendChild(text('p', failure('기기 목록', devices), 'status-error'));
+  else if (devices.status !== 'ok' || !Array.isArray(devices.data)) devBox.appendChild(text('p', '확인 불가(unknown): 기기 목록 형식을 확인할 수 없습니다.', 'status-unknown'));
+  else if (devices.data.length === 0) devBox.appendChild(text('p', '등록된 기기가 없습니다', 'status-empty'));
+  else {
+    const ul = document.createElement('ul');
+    for (const item of devices.data) {
+      const st = item && Object.prototype.hasOwnProperty.call(DEVICE_LABELS, item.status) ? item.status : 'unknown';
+      const line = ((item && (item.label || item.id)) || '확인 불가') + ' · ' + DEVICE_LABELS[st] + '(' + st + ')';
+      ul.appendChild(text('li', line));
+      copyLines.push('기기: ' + line);
+    }
+    devBox.appendChild(ul);
+  }
+  root.appendChild(devBox);
+
+  const sesBox = describeLoad('현재 세션', sessions);
+  sesBox.appendChild(text('p', '세션은 지금 검증된 연결 하나만 표시합니다.'));
+  if (!sessions || sessions.status === 'loading') sesBox.appendChild(text('p', '세션 불러오는 중', 'status-loading'));
+  else if (sessions.status === 'error') sesBox.appendChild(text('p', failure('세션', sessions), 'status-error'));
+  else if (sessions.status !== 'ok' || !Array.isArray(sessions.data)) sesBox.appendChild(text('p', '확인 불가(unknown): 세션 형식을 확인할 수 없습니다.', 'status-unknown'));
+  else if (sessions.data.length === 0) sesBox.appendChild(text('p', '현재 연결 없음', 'status-empty'));
+  else {
+    const ul = document.createElement('ul');
+    for (const item of sessions.data) {
+      const st = item && Object.prototype.hasOwnProperty.call(SESSION_LABELS, item.status) ? item.status : 'unknown';
+      const line = ((item && item.id) || '확인 불가') + ' · ' + SESSION_LABELS[st] + '(' + st + ')';
+      ul.appendChild(text('li', line));
+      copyLines.push('세션: ' + line);
+    }
+    sesBox.appendChild(ul);
+  }
+  root.appendChild(sesBox);
+
+  const noteBox = document.createElement('div');
+  noteBox.appendChild(text('h4', '알림'));
+  if (!Array.isArray(notifications) || notifications.length === 0) {
+    noteBox.appendChild(text('p', '주의할 알림이 없습니다', 'status-no-notifications'));
+  } else {
+    const ul = document.createElement('ul');
+    for (const n of notifications) {
+      const line = '자료: ' + String(n && n.resource) + ' · 코드: ' + String(n && n.code) + ' · ' + String(n && n.message);
+      ul.appendChild(text('li', line));
+      copyLines.push('알림: ' + line);
+    }
+    noteBox.appendChild(ul);
+  }
+  root.appendChild(noteBox);
+
+  const diagBox = document.createElement('div');
+  diagBox.appendChild(text('h4', '연결 점검'));
+  if (!diagnostics || diagnostics.status === 'loading') {
+    diagBox.appendChild(text('p', '점검 결과 불러오는 중'));
+  } else if (diagnostics.status === 'error') {
+    diagBox.appendChild(text('p', failure('연결 점검 결과', diagnostics), 'status-error'));
+  } else if (diagnostics.status !== 'ok' || !diagnostics.data) {
+    diagBox.appendChild(text('p', '확인 불가(unknown): 점검 결과를 확인할 수 없습니다.'));
+  } else {
+    const d = diagnostics.data;
+    const engine = d.engine || {};
+    const rows = [
+      ['requestId', d.requestId],
+      ['component', d.component],
+      ['version', d.version],
+      ['checkedAt', d.checkedAt],
+      ['engine.mode', engine.mode],
+      ['engine.code', engine.code],
+    ];
+    const dl = document.createElement('dl');
+    for (const [k, v] of rows) {
+      const value = v === undefined || v === null ? '확인 불가' : String(v);
+      dl.appendChild(text('dt', k));
+      dl.appendChild(text('dd', value));
+      copyLines.push(k + ': ' + value);
+    }
+    diagBox.appendChild(dl);
+  }
+  root.appendChild(diagBox);
+
+  const helpBox = document.createElement('div');
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.textContent = '도움정보 복사';
+  copyBtn.setAttribute('aria-label', '도움정보 복사');
+  const feedback = text('p', '이 정보는 도움 요청에 쓰도록 복사합니다. API 키와 인증 토큰은 포함하지 않습니다. 버튼을 누를 때만 복사합니다.');
+  copyBtn.addEventListener('click', async () => {
+    const body = copyLines.join('\n');
+    try {
+      await navigator.clipboard.writeText(body);
+      feedback.textContent = '도움정보를 복사했습니다.';
+    } catch (err) {
+      feedback.textContent = '도움정보를 복사하지 못했습니다. 브라우저 권한을 확인하세요.';
+    }
+  });
+  helpBox.appendChild(copyBtn);
+  helpBox.appendChild(feedback);
+  root.appendChild(helpBox);
+  return root;
+}
+
 export function createStudentView() {
   return {
     renderIdentity,
     renderDecision,
     renderEvents,
-    renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
+    renderStatus,
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
     renderAiConnection() { return '학생 구현 대기: 모델 응답 점검과 실제 사건 설명을 구분하고 AI 오류·취소·수동 복구를 안내하세요.'; },
     renderExplanation() { return '학생 구현 대기: 선택한 사건의 근거·규칙·현재 상태와 AI 설명을 연결하세요. 제안은 자동 실행하지 않습니다.'; },
